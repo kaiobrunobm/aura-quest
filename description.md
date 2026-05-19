@@ -38,43 +38,64 @@ A dedicated Node.js environment using TypeScript, Prisma ORM, and Supabase:
 
 ## 🔐 Authentication & Database
 
-### Database (Supabase + Prisma)
-- **ORM**: Prisma is used for type-safe database queries.
+### Database (Supabase + Prisma 7)
+- **ORM**: Prisma 7 is used for type-safe database queries.
 - **Provider**: Supabase (PostgreSQL) is the cloud database provider.
-- **Connection**: Configured with connection pooling (using `DATABASE_URL` and `DIRECT_URL` for migrations).
+- **Connection**: In Prisma 7, connection URLs are moved to `prisma.config.ts`. The backend uses `@prisma/adapter-pg` for direct database connections.
+- **Setup**:
+    1.  Ensure `DATABASE_URL` and `DIRECT_URL` are in `backend/.env`.
+    2.  `prisma.config.ts` handles CLI and migration connections.
+    3.  `PrismaClient` is instantiated with a `Pool` from `pg` and the `PrismaPg` adapter.
 
 ### Google OAuth
-- **Strategy**: Passport.js with `passport-google-oauth20`.
-- **Flow**: User logs in via Google -> Backend verifies/creates user in Supabase -> Backend issues a JWT for the mobile app.
+- **Strategy**: Native Google Sign-In on mobile, verified via backend.
+- **Flow**: User logs in via Google -> App sends `idToken` to Backend -> Backend verifies token using `google-auth-library` -> Backend verifies/creates user in Supabase -> Backend issues a JWT for the mobile app.
 
 ---
 
-## 🛠️ Environment Variables (.env)
+## 🔧 Troubleshooting & Known Fixes
 
-The following variables are required in `backend/.env`:
+### 1. Android Build: Missing Async Storage Dependency
+A known issue exists with `@react-native-async-storage/async-storage` (v3.0.3) where it fails to resolve its native dependency `storage-android:1.0.0` automatically.
+- **Fix**: The `android/build.gradle` file was patched to include the local Maven repository path within `node_modules`.
 
-- `DATABASE_URL`: Supabase connection string (with pooling).
-- `DIRECT_URL`: Supabase direct connection string (for migrations).
-- `GOOGLE_CLIENT_ID`: From Google Cloud Console.
-- `GOOGLE_CLIENT_SECRET`: From Google Cloud Console.
-- `GOOGLE_CALLBACK_URL`: Typically `http://localhost:3000/auth/google/callback`.
-- `JWT_SECRET`: A random string for signing tokens.
+### 2. Environment Variables (Expo)
+All frontend environment variables must be prefixed with `EXPO_PUBLIC_` to be accessible in the Expo application.
+- **Required**: `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in root `.env`.
 
-### 1. Path Aliases (`@/*`)
-To avoid "import hell" (e.g., `../../../components`), we configured path aliases.
-- **Files changed**: `tsconfig.json`, `babel.config.js`.
-- **Usage**: `import { HomeScreen } from '@/features/home/screens/HomeScreen';`
+### 3. Google Sign-In: DEVELOPER_ERROR
+This error typically occurs if the SHA-1 fingerprint of your debug keystore is not registered in the Google Cloud Console.
+- **Fix**: Obtain your SHA-1 (e.g., via `keytool`) and add it to an **Android** credential in the Google Cloud Console.
 
-### 2. Tailwind CSS (NativeWind)
-Updated the content detection to include the new modular directory structure.
-- **Files changed**: `tailwind.config.js`, `metro.config.js`.
-- **Update**: Now monitors `./src/**/*.{js,ts,tsx}` for styling classes.
+---
 
-### 3. Entry Point Refactoring
-`App.tsx` has been simplified to serve as the root provider and entry point, delegating screen rendering to the `@/features` directory.
+## 🛠️ Setup Manual: Supabase & Google Console Configuration
 
-### 4. Style Organization
-Moved `global.css` to `src/styles/global.css` and updated `metro.config.js` to ensure NativeWind correctly processes the main stylesheet from its new location.
+Before running the application, you must complete the following external service configurations.
+
+### 1. Supabase (Database)
+1.  **Create Project**: Go to [Supabase](https://supabase.com/) and create a new project.
+2.  **Environment Variables**: In `backend/.env`, set the following based on your project settings:
+    -   `DATABASE_URL`: Found in **Settings > Database > Connection String > URI**.
+    -   `DIRECT_URL`: Found in the same place.
+3.  **Migrations**: Run `npx prisma migrate dev` in the `backend/` folder to sync the schema.
+
+### 2. Google Cloud Console (OAuth)
+1.  **Project**: Create a project in the [Google Cloud Console](https://console.cloud.google.com/).
+2.  **OAuth Consent Screen**: Configure it as "External" and add `email` and `profile` scopes.
+3.  **Web Client ID** (REQUIRED for Backend & Verification): 
+    - Create a "Web application" credential.
+    - Set `GOOGLE_CLIENT_ID` in `backend/.env`.
+    - Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in your root `.env` (Frontend).
+4.  **Android Client ID** (REQUIRED for Mobile):
+    - Create an "Android" credential.
+    - Use your package name (`com.kaiobrunobm.auraquest`) and your debug SHA-1 fingerprint.
+
+### 3. Frontend Environment Variables
+Create a `.env` file in the root of the project:
+```env
+EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID="your-web-client-id.apps.googleusercontent.com"
+```
 
 ---
 
@@ -87,4 +108,4 @@ Moved `global.css` to `src/styles/global.css` and updated `metro.config.js` to e
 
 ### Mobile
 1. `npm install`
-2. `npx expo start`
+2. `ANDROID_HOME=$HOME/Android/Sdk npx expo run:android`

@@ -5,6 +5,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"]
-    }
-  }
+    },
+    "rootDirs": ["."]
+  },
+  "include": ["src", "App.tsx", "nativewind-env.d.ts"]
 }
